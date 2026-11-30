@@ -134,6 +134,10 @@ export default class PrFlow extends View {
         const r = await exec("git", ["--no-optional-locks", "remote", "get-url", "origin"], { cwd, on: on ?? undefined });
         return r.code === 0 ? repoFromRemote(r.stdout, { isGithubHost, on }) : null;
       }),
+      cache: {
+        load: () => { try { return JSON.parse(localStorage.getItem("listcache") ?? "null"); } catch { return null; } },
+        save: (data) => { try { localStorage.setItem("listcache", JSON.stringify(data)); } catch { /* full */ } },
+      },
       store: {
         load: () => { try { return JSON.parse(localStorage.getItem("tracked") ?? "{}"); } catch { return {}; } },
         save: (data) => localStorage.setItem("tracked", JSON.stringify(data)),
@@ -146,7 +150,8 @@ export default class PrFlow extends View {
     this.view = { state: "open", scope: "mine" };
     try { this.states = JSON.parse(localStorage.getItem("spaces") ?? "{}") ?? {}; } catch { this.states = {}; }
     this.cur = undefined; // the space whose state is loaded
-    this.spaceRepos = new Map(); // on:folder -> repo, null (none), or "pending"
+    let known = []; try { known = Object.entries(JSON.parse(localStorage.getItem("repos") ?? "{}")); } catch { /* none */ }
+    this.spaceRepos = new Map(known); // on:folder -> repo, null (none), or "pending" (repos seen before are kept, spec 038)
     this.tracker.setView(this.view);
     this.logs = new Map(); // run id -> { name, runId, repo, tail, full, failed }
     this.opened = new Set(); // timeline rows showing their steps or checks
@@ -296,11 +301,14 @@ export default class PrFlow extends View {
     }
     // The repo of the space's folder, looked up once per folder.
     const key = this.repoKey();
-    if (key && !this.spaceRepos.has(key)) {
+    if (key && (!this.spaceRepos.has(key) || (this.spaceRepos.get(key) !== "pending" && !this.rechecked?.has(key)))) {
+      (this.rechecked ??= new Set()).add(key);
       const folder = spaceFolder(space), on = space.machine ?? null;
-      this.spaceRepos.set(key, "pending");
+      if (!this.spaceRepos.has(key)) this.spaceRepos.set(key, "pending");
       cx.spawn(async (cx) => {
-        this.spaceRepos.set(key, await this.remoteOf(folder, on).catch(() => null));
+        const repo = await this.remoteOf(folder, on).catch(() => null);
+        this.spaceRepos.set(key, repo);
+        try { localStorage.setItem("repos", JSON.stringify(Object.fromEntries([...this.spaceRepos].filter(([, r]) => r && r !== "pending").slice(-200)))); } catch { /* full */ }
         cx.notify();
       });
     }

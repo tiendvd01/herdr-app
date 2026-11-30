@@ -1,7 +1,7 @@
 // Inbox (spec 037): news on your open PRs only (a review, new comments, a red CI or a conflict), one
-// entry per PR, updated in place. Two copies of this mod: a floating button over the terminal area
-// (layout `floating`, the only copy that polls and posts toasts) and the dialog it opens with
-// mod.open (props().overlay set), which draws the list. Each copy has its own localStorage, so the
+// entry per PR, updated in place. Two copies of this mod: a floating button over the whole window
+// (a kept `window` overlay with props().fab, opened by my-chrome; the only copy that polls and posts
+// toasts) and the dialog it opens with mod.open (props().overlay, no fab), which draws the list. Each copy has its own localStorage, so the
 // entries live in shared("inbox.items"); shared("inbox.dialog") is the dialog's overlay id while open.
 // Clicking an entry asks the floating copy (shared "inbox.goto" + command) to open Pull requests
 // (pr-flow) on that PR, since the dialog's own tasks end when it closes.
@@ -12,7 +12,7 @@ import { createGh, parsePrUrl } from "./gh.js";
 import { ciSummary } from "./status.js";
 import { repoFromRemote, githubHostChecker } from "./github.js";
 import { spaceFolder } from "./space-folder.js";
-import { btn, iconButton, dialogFrame } from "./panel-ui.js";
+import { btn, iconButton, dialogFrame, UI } from "./panel-ui.js";
 
 const MOD = "inbox";
 const PR_POLL_MS = 120_000; // each open PR, at most this often
@@ -67,14 +67,19 @@ const toneColor = (t, tone) => (tone === "ok" ? t.ansi2 ?? t.done : t[{ bad: "bl
 
 export default class Inbox extends View {
   init(_props, cx) {
-    this.dialog = props()?.overlay ?? null;
+    this.fab = props()?.fab ? props().overlay : null; // the button window's overlay id
+    this.dialog = this.fab ? null : props()?.overlay ?? null;
     this.showDone = false;
     this.hovered = null;
+    this.press = null; // the button's press: where it went down and whether it has moved (a drag)
     if (this.dialog) {
       setShared("inbox.dialog", this.dialog);
       return;
     }
-    // The floating copy: seeds the shared list once (from an older copy's storage), then polls.
+    // Only the button window polls (a copy without props, e.g. `herdr-app check`, just draws).
+    if (!this.fab) return;
+    setShared("inbox.fab", this.fab);
+    // The button copy: seeds the shared list once (from an older copy's storage), then polls.
     if (shared("inbox.items") == null) setShared("inbox.items", prOnly(load("items", [])));
     else if (shared("inbox.items").some((x) => x?.kind !== "pr")) setShared("inbox.items", prOnly(shared("inbox.items")));
     this.prSnap = load("prs", {}); // url -> snapshot (see snapshot())
@@ -105,6 +110,7 @@ export default class Inbox extends View {
   }
 
   close() {
+    if (this.fab && shared("inbox.fab") === this.fab) setShared("inbox.fab", null);
     if (this.dialog && shared("inbox.dialog") === this.dialog) setShared("inbox.dialog", null);
   }
 
@@ -326,17 +332,32 @@ export default class Inbox extends View {
         .when(unread, (el) => el.child(div().size(6).rounded(3).bg(t.accent ?? t.working))));
   }
 
-  // The floating copy: one button, the unread count beside it. Herdr draws the frame and does the dragging.
+  // The button window: one button with an unread badge in its corner. Herdr drags the window by any press we
+  // don't stop, so a press that moved more than a few px is a drag, not a click.
   renderButton(t, unread) {
     const open = shared("inbox.dialog") != null;
     const pill = unread > 0
-      ? div().min_w(16).h(16).px(4).rounded(8).bg(t.blocked).text_size(10).font_bold().text_color(t.background).flex().items_center().justify_center().child(countText(unread))
+      ? div().absolute().top(2).right(2).min_w(12).h(12).px(3).rounded(6).bg(t.blocked).text_size(9).font_bold().text_color(t.background).flex().items_center().justify_center().child(countText(unread))
       : null;
-    return h_flex().px(4).items_center()
-      .child(btn("inbox-fab", { kind: "icon", icon: `mods/${MOD}/inbox.svg`, extra: pill, on: open,
-        tip: unread ? `Inbox · ${unread} unread` : "Inbox · PR news",
-        color: unread ? t.foreground : t.dim,
-        action: () => run("mod.open", { name: MOD }) }));
+    // No dialogFrame here: its shadow spills past the button, and the window (as big as its content)
+    // cuts it off square. A plain rounded border keeps the corners clean.
+    return h_flex().id("inbox-fab").relative().size(48).items_center().justify_center().cursor_pointer()
+      .rounded(UI.radius.xl).border_1().border_color(t.border)
+      .bg(open ? t.selected : t.background)
+      .hover((s) => s.bg(t.hover))
+      .tooltip(unread ? `Inbox · ${unread} unread` : "Inbox · PR news")
+      .on_mouse_down("left", (e) => { this.press = { x: e.position.x, y: e.position.y, moved: false }; })
+      .on_mouse_move((e) => {
+        const p = this.press;
+        if (p && !p.moved && Math.hypot(e.position.x - p.x, e.position.y - p.y) > 4) p.moved = true;
+      })
+      .on_click(() => {
+        const drag = this.press?.moved;
+        this.press = null;
+        if (!drag) run("mod.open", { name: MOD });
+      })
+      .child(icon("inbox", 16, unread || open ? t.foreground : t.muted))
+      .when(Boolean(pill), (el) => el.child(pill));
   }
 
   render(_cx) {

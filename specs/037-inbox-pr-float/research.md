@@ -20,3 +20,7 @@
 
 ## R5. Toast click (`inbox.open-latest`)
 - **Decision**: handled only by the floating copy: opens the newest live PR entry the same way an entry click does.
+
+## R6. Change (2026-11-22): float over the whole window, no snapping
+- **Decision**: the button is no longer a layout floating block (those snap to an edge and third and sit over one node). It is a `kind: "window"` overlay: over the whole window, stays exactly where dropped, `key: "inbox-fab"` remembers the spot, `keep: true` reopens it on start. `my-chrome`'s footer copy opens it in `init` (opening the key again replaces it in place). First spot `at: {x: 1440, y: 862}` (bottom right of a ~1512×950 window); mods can't read the window size.
+- **Click vs drag**: Herdr drags a window by any press the mod doesn't stop, so the button records the press position on mouse down, marks it moved past 4 px on mouse move, and its click does nothing after a move.

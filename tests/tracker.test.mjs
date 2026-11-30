@@ -104,3 +104,26 @@ test("refresh: overlapping reads keep a not-yet-loaded card until the last one e
   await b;
   assert.ok(tracker.cards().some((c) => c.url === URL1 && c.pr));
 });
+
+test("list cache (spec 038): a new tracker shows the saved list at once and reloads it when stale", async () => {
+  let saved = null;
+  const tracked = { [URL1]: entry(1) };
+  const gh = { counts: async () => ({ open: 1, merged: 0 }), page: async () => ({ prs: [{ url: URL1, pr: pr(1) }], cursor: null, next: false }) };
+  let t = 1_000_000_000;
+  const mk = (load) => createTracker({ gh: { me: async () => ["me"], ...gh }, remoteOf: async () => "o/r", store: { load: () => tracked, save: () => {} },
+    cache: { load, save: (d) => { saved = d; } }, settings: { pollMs: 30_000 }, now: () => t });
+  const a = mk(() => null);
+  a.setView({ repo: "o/r", state: "open", scope: "all" });
+  await a.loadView(true);
+  await Promise.resolve();
+  assert.equal(saved.v, 1);
+  const b = mk(() => JSON.parse(JSON.stringify(saved)));
+  b.setView({ repo: "o/r", state: "open", scope: "all" });
+  assert.equal(b.viewState().loaded, true);
+  assert.equal(b.cards().length, 1);
+  assert.equal(b.total("open"), 1);
+  t += 3 * 60_000;
+  assert.equal(b.viewStale(), true);
+  const c = mk(() => ({ v: 2 }));
+  assert.equal(c.viewState().loaded, false);
+});

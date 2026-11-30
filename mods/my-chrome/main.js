@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, spaces } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout, spaces, openOverlay } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -24,6 +24,12 @@ function toggleSidebar() {
 }
 
 export default class WorkspaceChrome extends View {
+  // The Inbox button (spec 037) floats over the whole window as a kept window overlay. The footer copy
+  // (one per layout) opens it; the key keeps the spot it was dropped at, opening it again replaces it
+  // in place. `at` is only the first spot: bottom right of a ~1512x950 window.
+  init() {
+    if (props()?.footer) openOverlay({ mod: "inbox", kind: "window", key: "inbox-fab", keep: true, frame: "none", props: { fab: true }, at: { x: 1440, y: 862 } });
+  }
   button(id, label, action) {
     const t = theme();
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))

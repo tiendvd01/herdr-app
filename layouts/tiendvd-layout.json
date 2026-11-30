@@ -124,17 +124,7 @@
                   }
                 }
               ],
-              "active": "main",
-              "floating": [
-                {
-                  "id": "inbox-fab",
-                  "content": {
-                    "mod": "inbox"
-                  },
-                  "edge": "bottom",
-                  "align": "end"
-                }
-              ]
+              "active": "main"
             },
             {
               "id": "panel",

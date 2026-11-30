@@ -79,9 +79,9 @@ The Inbox no longer gets entries for agents that need the user or finished. Only
 - **FR-001**: The Inbox MUST make entries only for the user's open PRs (reviews, approvals, new comments, failed CI, conflicts); it MUST NOT make entries for agent states.
 - **FR-002**: Saved agent entries MUST be dropped on load; saved PR entries and PR snapshots MUST be kept.
 - **FR-003**: The sidebar MUST NOT show the Inbox block.
-- **FR-004**: A floating Inbox button MUST be shown over the terminal area, by default at its bottom-right corner.
+- **FR-004**: A floating Inbox button MUST be shown over the whole window, first at the bottom-right corner.
 - **FR-005**: The button MUST show the number of unread PR entries when there are any (capped as "99+"), and no number otherwise.
-- **FR-006**: The user MUST be able to drag the button to another spot over the terminal area; the spot MUST be kept across restarts.
+- **FR-006**: The user MUST be able to drag the button anywhere over the window; it MUST stay exactly where dropped (no snapping), and the spot MUST be kept across restarts.
 - **FR-007**: Clicking the button MUST open the Inbox dialog when it is closed and close it when it is open; Esc MUST close it.
 - **FR-008**: The dialog MUST list PR entries with the same content and actions as today's Inbox (events with marks, age, unread dot, mark as done, mark all as done, Done group, remove, clear).
 - **FR-009**: Clicking an entry MUST close the dialog and open Pull requests on that PR, as today.
@@ -103,7 +103,7 @@ The Inbox no longer gets entries for agents that need the user or finished. Only
 ## Assumptions
 
 - "The terminal area" is the tab content area between the tab bar and the status bar; the right panel, when shown, is not part of it.
-- The button settles near the drop point (snapping to the closest edge and third), not at the exact pixel; that is enough to move it off text.
+- The button stays exactly where it is dropped (changed on request: no snapping, whole window).
 - The button stays shown when there is nothing unread (quiet look), so the Inbox is always reachable.
 - Agent notifications (toasts) that Herdr itself posts are not touched; only the Inbox's agent entries go.
 - Dialog size follows the other dialogs' style but smaller (a list, not a workspace).

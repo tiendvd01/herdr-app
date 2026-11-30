@@ -22,7 +22,7 @@ function clean(pr) {
   return { ...pr, title: sanitize(pr.title), body: sanitize(pr.body) };
 }
 
-export function createTracker({ gh, remoteOf, store, settings, now = Date.now }) {
+export function createTracker({ gh, remoteOf, store, cache, settings, now = Date.now }) {
   const tracked = store.load();
   const live = new Map(); // url -> { pr, threads, issues, fetchedAt, error }
   const flows = new Map(); // url -> { runs, jobs: { runId: { jobs, final } }, checkedAt }
@@ -38,6 +38,35 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
   const views = new Map(); // key -> { urls, cursor, next, pages, at, loading, error }
   const counts = new Map(); // key -> { n, at, p }
   const flowQueue = new Set(); // listed merged PRs still without Actions data
+  // Spec 038: the list outlives the dialog. Hydrate views, counts and PR data from `cache`, save after loads.
+  const CACHE_VIEWS = 12;
+  try {
+    const c = cache?.load?.();
+    if (c?.v === 1) {
+      for (const [k, x] of Object.entries(c.views ?? {})) views.set(k, { urls: x.urls ?? [], cursor: x.cursor ?? null, next: Boolean(x.next), pages: x.pages ?? 1, at: x.at ?? -Infinity, loading: false, error: '' });
+      for (const [k, x] of Object.entries(c.counts ?? {})) counts.set(k, { n: x.n ?? null, at: x.at ?? -Infinity, p: null });
+      for (const [u, pr] of Object.entries(c.prs ?? {})) if (tracked[u]) live.set(u, { pr, threads: [], issues: [], fetchedAt: -Infinity, partial: true });
+    }
+  } catch { /* a bad cache is no cache */ }
+  let saveQueued = false;
+  function saveCache() {
+    if (!cache?.save || saveQueued) return;
+    saveQueued = true;
+    queueMicrotask(() => {
+      saveQueued = false;
+      try {
+        const keep = [...views].filter(([, s]) => s.at > -Infinity).sort((a, b) => b[1].at - a[1].at).slice(0, CACHE_VIEWS);
+        const urls = new Set(keep.flatMap(([, s]) => s.urls));
+        if (focused) urls.add(focused);
+        const prs = {};
+        for (const u of urls) { const d = live.get(u); if (d?.pr) prs[u] = d.pr; }
+        cache.save({ v: 1,
+          views: Object.fromEntries(keep.map(([k, s]) => [k, { urls: s.urls, cursor: s.cursor, next: s.next, pages: s.pages, at: s.at }])),
+          counts: Object.fromEntries([...counts].filter(([k, c]) => keep.some(([vk]) => vk.startsWith(k.split('|').slice(0, 1)[0] + '|')) && c.n != null).map(([k, c]) => [k, { n: c.n, at: c.at }])),
+          prs });
+      } catch { /* full storage: skip */ }
+    });
+  }
   const keyOf = (v, state = v.state) => `${v.repo}|${state}|${v.scope}`;
   const viewKey = () => keyOf(view);
   const listedNow = () => new Set(views.get(viewKey())?.urls ?? []);
@@ -169,6 +198,7 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
     } finally {
       s.loading = false;
       s.at = now();
+      saveCache();
     }
   }
 
@@ -190,7 +220,7 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
       s.error = '';
     } catch (error) {
       s.error = lastError = error.message;
-    } finally { s.loading = false; }
+    } finally { s.loading = false; saveCache(); }
     return true;
   }
 
