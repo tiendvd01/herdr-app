@@ -9,10 +9,10 @@
 // the list, swap the space) is spawned and notifies when it finishes.
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar, v_virtual_list } from "gpui-base";
-import { exec, theme, focused, spaces, appHome, home, notify, settings, props, openOverlay, readTextFile, writeTextFile } from "herdr";
+import { exec, theme, focused, spaces, appHome, home, notify, settings, props, shared, setShared, openOverlay, readTextFile, writeTextFile } from "herdr";
 import { Viewer } from "./diagram-viewer.js";
 import { Markdown } from "./markdown.js";
-import { icon, iconButton, backButton, chip, button, textButton } from "./panel-ui.js";
+import { icon, iconButton, backButton, chip, button, textButton, dialogFrame } from "./panel-ui.js";
 import { spaceFolder } from "./space-folder.js";
 import { ghAccounts } from "./gh-account.js";
 
@@ -70,9 +70,16 @@ const sourceOf = (d) => {
 const fail = (e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) });
 
 export default class Issues extends View {
+  // Opened as the Issues dialog (mod.open): shared "issues.dialog" holds the overlay id while open.
+  async close() {
+    if (this.overlay != null && shared("issues.dialog") === this.overlay) setShared("issues.dialog", null);
+  }
+
   init(_props, cx) {
     // Opened as the diagram viewer (a dialog): this copy is the viewer, nothing else.
     if (props()?.viewer) { this.viewer = Object.create(Viewer.prototype); this.viewer.init(_props, cx); return; }
+    this.overlay = props()?.overlay ?? null;
+    if (this.overlay != null) setShared("issues.dialog", this.overlay);
     this.saved = JSON.parse(localStorage.getItem("spaces") ?? "{}"); // space id -> {state, mine, query, open}
     this.autoRepo = {}; // folder -> repo from gh (null: not a repo / asking)
     this.ws = {}; // space id -> live state
@@ -334,8 +341,10 @@ export default class Issues extends View {
         .child(div().text_size(12).text_color(t.dim).child(label)),
       subbar: () => h_flex().h(28).flex_none().px(12).gap(4).items_center().border_b(1).border_color(t.border).text_size(11),
     };
-    const root = v_flex().id("issues").size_full().min_h(0).relative().rounded(10).overflow_hidden()
-      .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    // As a dialog (frame "none") this is the only frame: the kit's dialog frame, as Pull requests.
+    const base = v_flex().id("issues").size_full().min_h(0).relative();
+    const root = (this.overlay != null ? dialogFrame(base) : base.rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border))
+      .text_color(t.foreground).text_size(13)
       .on_size_change((size, cx) => {
         // Debounce: only re-render (diagram widths) once dragging has settled.
         if (Math.abs(size.width - this.width) <= 1) { this.widthTimer?.cancel(); this.widthTimer = null; return; }

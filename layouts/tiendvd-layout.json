@@ -142,13 +142,6 @@
                       }
                     },
                     {
-                      "id": "issues",
-                      "type": "block",
-                      "content": {
-                        "mod": "issues"
-                      }
-                    },
-                    {
                       "id": "threads",
                       "type": "block",
                       "content": {

@@ -27,7 +27,6 @@ export default class Tabs extends View {
     this.diff = null;
     cx.timer.every(3000, (cx) => this.refreshDiff(cx));
     this.refreshDiff(cx);
-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     // keys.json "my-tabs.new-menu" (cmd-n): open the new-tab menu under the + button.
     cx.spawn(async () => {
       for (;;) { if (await nextCommand() === "new-menu") this.openNewMenu(); }
@@ -69,34 +68,6 @@ export default class Tabs extends View {
     });
   }
 
-  // The side panel is remembered per space: switching shows that space's choice
-  // (closed if it never had one), and opening or closing it records it.
-  syncPanel(space, panel, body, enabled) {
-    if (!space || !panel) return;
-    const now = panel.hidden ? null : body?.active ?? null;
-    if (space.id !== this.space) {
-      const first = this.space === undefined;
-      this.space = space.id; this.pending = null;
-      if (!(first && !(space.id in this.panels))) {
-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
-        if (want !== now) {
-          this.pending = { want, until: Date.now() + 1000 };
-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
-          else run("layout.hide", { id: "panel" });
-          return;
-        }
-      }
-    }
-    // Until the restore lands (or something else won), the old state isn't a choice.
-    if (this.pending) {
-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
-      this.pending = null;
-    }
-    if (this.panels[space.id] === now) return;
-    this.panels[space.id] = now;
-    localStorage.setItem("panels", JSON.stringify(this.panels));
-  }
-
   render(cx) {
     const t = theme();
     this.viewW = globalThis.window?.viewport_size?.().width;
@@ -131,10 +102,8 @@ export default class Tabs extends View {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "issues", "threads"];
-    // Changes, Git and Pull requests are dialogs (reviewer, git-graph, pr-flow), not children of the right panel stack;
-    // a space that remembered "graph" or "prs" as its panel falls back to a hidden panel.
-    this.syncPanel(space, panel, body, enabled.filter(id => id !== "changes"));
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "threads"];
+    // Changes, Git, Issues and Pull requests are dialogs (reviewer, git-graph, issues, pr-flow), not children of the right panel stack;
     if (JSON.stringify(location()) !== this.diffKey) this.refreshDiff(cx, true);
     const d = this.diff;
     const counts = d && (d.add || d.del)
@@ -166,7 +135,7 @@ export default class Tabs extends View {
       .child(h_flex().id("tab-trailing").flex_none().gap(3).items_center().on_size_change(size => { this.trailW = size.width; })
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg", null, "browse the space's folder")))
       .when(enabled.includes("changes"), el => el.child(changesButton))
-      .child(panelButton("issues", "Issues", "mods/issues/issue.svg", null, "GitHub issues of this repo"))
+      .child(dialogButton("issues", "issues", "Issues", "mods/issues/issue.svg"))
       .child(panelButton("threads", "Claude threads", "icons/claude.svg", null, "Claude threads of this folder"))
       .child(dialogButton("graph", "git-graph", "Git", "mods/git-graph/icons/graph.svg"))
       .child(dialogButton("prs", "pr-flow", "Pull requests", "mods/my-tabs/pull-request.svg"))
