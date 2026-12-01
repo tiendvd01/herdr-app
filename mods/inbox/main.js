@@ -51,6 +51,8 @@ function prEvents(old, now, me) {
   if (now.ci === "failed" && old.ci !== "failed") out.push({ text: `CI failed: ${now.failed.join(", ") || "?"}`, badge: "ci" });
   else if (now.ci === "cancelled" && old.ci !== "cancelled" && old.ci !== "failed") out.push({ text: `CI cancelled: ${now.cancelled.join(", ") || "?"}`, badge: "cancel" });
   if (now.conflict && !old.conflict) out.push({ text: "Conflicts with base", badge: "conflict" });
+  // BEHIND: the base moved on and the branch rules want it rebased before merging (no conflict yet).
+  if (now.behind && !old.behind && !now.conflict) out.push({ text: "Branch is behind base: rebase to merge", badge: "behind" });
   return out;
 }
 
@@ -60,6 +62,7 @@ const BADGE = {
   ci: { icon: "cross", tone: "bad" },
   cancel: { icon: "cross", tone: "warn" },
   conflict: { icon: "cross", tone: "bad" },
+  behind: { icon: "cross", tone: "warn" },
   comment: { icon: "comment", tone: "warn" },
   approved: { icon: "check", tone: "ok" },
 };
@@ -167,7 +170,7 @@ export default class Inbox extends View {
       title: pr.title, number: pr.number, state: pr.state, reviews, comments, open: open.length,
       // Only a real failure is "failed"; runs that were cancelled are told apart.
       ci: ci.failed.some((c) => !c.cancelled) ? "failed" : ci.failed.length ? "cancelled" : ci.kind,
-      failed: ci.failed.filter((c) => !c.cancelled).map((c) => c.name), cancelled: ci.failed.filter((c) => c.cancelled).map((c) => c.name), conflict: pr.mergeable === "CONFLICTING",
+      failed: ci.failed.filter((c) => !c.cancelled).map((c) => c.name), cancelled: ci.failed.filter((c) => c.cancelled).map((c) => c.name), conflict: pr.mergeable === "CONFLICTING", behind: pr.mergeStateStatus === "BEHIND",
       headSeenAt,
     };
   }
@@ -396,7 +399,7 @@ export default class Inbox extends View {
     return dialogFrame(v_flex().id("in-root").size_full()).bg(t.background).text_color(t.foreground).text_size(13)
       .child(header)
       .when(live.length === 0, (el) => el.child(div().px(18).pt(14).pb(6).text_size(12).text_color(t.dim)
-        .child("No PR news yet. Reviews, comments, failed CI and conflicts on your open PRs show up here.")))
+        .child("No PR news yet. Reviews, comments, failed CI, conflicts and branches to rebase on your open PRs show up here.")))
       .child(v_flex().id("in-list").flex_1().min_h(0).p(8).overflow_y_scrollbar()
         .children(live.map((it) => this.row(t, it, now)))
         .when(done.length > 0, (el) => el.child(doneHeader))
