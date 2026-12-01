@@ -49,6 +49,7 @@ function prEvents(old, now, me) {
     out.push({ text: `${n} new comment${n > 1 ? "s" : ""} · ${now.open} unresolved`, badge: "comment" });
   }
   if (now.ci === "failed" && old.ci !== "failed") out.push({ text: `CI failed: ${now.failed.join(", ") || "?"}`, badge: "ci" });
+  else if (now.ci === "cancelled" && old.ci !== "cancelled" && old.ci !== "failed") out.push({ text: `CI cancelled: ${now.cancelled.join(", ") || "?"}`, badge: "cancel" });
   if (now.conflict && !old.conflict) out.push({ text: "Conflicts with base", badge: "conflict" });
   return out;
 }
@@ -57,6 +58,7 @@ function prEvents(old, now, me) {
 const BADGE = {
   changes: { icon: "cross", tone: "bad" },
   ci: { icon: "cross", tone: "bad" },
+  cancel: { icon: "cross", tone: "warn" },
   conflict: { icon: "cross", tone: "bad" },
   comment: { icon: "comment", tone: "warn" },
   approved: { icon: "check", tone: "ok" },
@@ -163,7 +165,9 @@ export default class Inbox extends View {
     const ci = ciSummary(pr, { now: Date.now(), headSeenAt }, CI_SETTINGS);
     return {
       title: pr.title, number: pr.number, state: pr.state, reviews, comments, open: open.length,
-      ci: ci.kind, failed: ci.failed.map((c) => c.name), conflict: pr.mergeable === "CONFLICTING",
+      // Only a real failure is "failed"; runs that were cancelled are told apart.
+      ci: ci.failed.some((c) => !c.cancelled) ? "failed" : ci.failed.length ? "cancelled" : ci.kind,
+      failed: ci.failed.filter((c) => !c.cancelled).map((c) => c.name), cancelled: ci.failed.filter((c) => c.cancelled).map((c) => c.name), conflict: pr.mergeable === "CONFLICTING",
       headSeenAt,
     };
   }

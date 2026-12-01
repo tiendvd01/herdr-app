@@ -37,3 +37,10 @@ test("prState: no checks yet is running, later it is none", () => {
   assert.equal(prState(p, { ...ctx, headSeenAt: ctx.now - 1000 }, settings).name, "ci_running");
   assert.equal(prState(p, ctx, settings).ci.kind, "none");
 });
+
+test("ciSummary tells a cancelled run apart from a real failure", async () => {
+  const { ciSummary } = await import("../lib/pr-status.js");
+  const sum = (...runs) => ciSummary({ statusCheckRollup: runs }, ctx, settings);
+  assert.deepEqual(sum(run("ci", "CANCELLED")).failed.map((c) => c.cancelled), [true]);
+  assert.deepEqual(sum(run("ci", "CANCELLED"), run("lint", "FAILURE")).failed.map((c) => c.cancelled), [true, false]);
+});
