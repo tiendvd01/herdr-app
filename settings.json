@@ -3,14 +3,13 @@
   "sounds": {
     "enabled": true
   },
-  "font": "BlexMono Nerd Font",
-  "font_size": 13,
+  "font": "ZedMono Nerd Font Mono",
+  "font_size": 14,
   "font_weight": 400,
   "font_ligatures": false,
   "terminal_line_height": 1,
   "terminal_cell_width": 1,
   "terminal_scroll_speed": 0.8999999761581421,
-  "ui_font": "Inter 28pt",
   "telemetry": false,
   "minimum_contrast": 1,
   "appearance": "dark"
